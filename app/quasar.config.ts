@@ -6,6 +6,7 @@ import { vitePluginFlavorPublic } from './build-tools/vite-plugin-flavor-public'
 import { vitePluginFlavorAssets } from './build-tools/vite-plugin-flavor-assets'
 import { vitePluginFlavorOverrideSassVariables } from './build-tools/vite-plugin-flavor-override-sass-variables'
 import { vitePluginFlavorOverrideI18n } from "./build-tools/vite-plugin-flavor-override-i18n"
+import { vitePluginSanitizeSourceMaps } from "./build-tools/vite-plugin-sanitize-sourcemaps"
 import { getThemeColors } from "./build-tools/manifest-utils"
 
 // Quasar loads .env files, but they are not available in quasar.config.ts. They are only
@@ -127,7 +128,10 @@ export default defineConfig((ctx) => {
         }],
         [vitePluginFlavorOverrideI18n, {
           flavor: FLAVOR
-        }]
+        }],
+        // Strip build-time generated modules (.quasar/**) from published
+        // source maps so generated paths and contents are not leaked.
+        vitePluginSanitizeSourceMaps()
       ]
     },
 
@@ -173,6 +177,15 @@ export default defineConfig((ctx) => {
         const colors = getThemeColors(FLAVOR)
         manifest.theme_color = colors.primary
         manifest.background_color = colors.background
+      },
+
+      // Source maps are debugging artifacts: they must be downloadable when
+      // needed, but the offline install must not precache them.
+      extendInjectManifestOptions(options) {
+        options.globIgnores = [
+          ...(options.globIgnores ?? []),
+          '**/*.map'
+        ]
       }
     },
   };

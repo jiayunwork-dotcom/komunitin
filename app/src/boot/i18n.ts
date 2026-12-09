@@ -76,6 +76,17 @@ export const getDateLocale = () => dateLocale;
 
 let globalLocale = DEFAULT_LANG
 
+/**
+ * Monotonic token identifying the most recent locale switch request.
+ *
+ * Locale loading is asynchronous and several switches can overlap (for
+ * example the boot-time default locale and a language chosen immediately
+ * after mounting). Without guarding the writes, the slower request can
+ * resolve last and overwrite the newer choice. Each request captures the
+ * current token and only applies its result while it remains the latest one.
+ */
+let latestLocaleRequest = 0
+
 const loadedAdminLocales = new Set<string>();
 
 /**
@@ -137,9 +148,17 @@ async function loadLocaleMessages(locale: LangName, admin=false) {
 
 async function setCurrentLocale($q: QSingletonGlobals|QVueGlobals, locale: string, admin=false) {
   globalLocale = locale
+  // Capture this request's position in the switch queue. Stale overlapping
+  // requests must not overwrite the most recent locale choice.
+  const requestToken = ++latestLocaleRequest
+  const isStale = () => requestToken !== latestLocaleRequest
+
   // Set VueI18n lang.
   const setI18nLocale = async (locale: LangName) => {
     await loadLocaleMessages(locale, admin)
+    if (isStale()) {
+      return
+    }
     if (i18n.global.locale.value !== locale) {
       i18n.global.locale.value = locale;
     }
@@ -148,16 +167,23 @@ async function setCurrentLocale($q: QSingletonGlobals|QVueGlobals, locale: strin
   // Set Quasar lang.
   const setQuasarLang = async (locale: LangName) => {
     const quasarLanguage = await langs[locale].loadQuasar()
+    if (isStale()) {
+      return
+    }
     $q.lang.set(quasarLanguage);
   }
 
   // Set date-fns lang.
   const setDateLocale = async (locale: LangName) => {
-    dateLocale = await langs[locale].loadDateFNS()
+    const loaded = await langs[locale].loadDateFNS()
+    if (isStale()) {
+      return
+    }
+    dateLocale = loaded
   }
 
   const lang = normalizeLocale(locale);
-  
+
   await Promise.all([
     setI18nLocale(lang),
     setQuasarLang(lang),
