@@ -55,3 +55,42 @@ export const getActionRoute = (action: string | undefined, data: NotificationDat
     return data.route
   }
 }
+
+/**
+ * Builds the PATCH request that reports a push notification delivery, click
+ * or dismissal event to the notifications service. Shared by the page boot
+ * code and the service worker so both behave identically.
+ *
+ * Returns null — and therefore no request is issued — when the deployment
+ * has no notification address configured (config.js NOTIFICATIONS_URL is
+ * empty or absent) or the event lacks the group code / notification id.
+ * The URL is built from the current runtime address on every call, so
+ * switching config.js between deployments takes effect on the next page
+ * load / worker config restore.
+ */
+export function buildPushNotificationEventRequest(
+  notificationsUrl: string,
+  code: string | undefined,
+  id: string | undefined,
+  attributes: Record<string, unknown>,
+): Request | null {
+  if (!notificationsUrl || !code || !id) {
+    return null
+  }
+  const url = `${notificationsUrl}/${code}/push-notifications/${id}`
+
+  return new Request(url, {
+    method: "PATCH",
+    headers: {
+      Accept: "application/vnd.api+json",
+      "Content-Type": "application/vnd.api+json",
+    },
+    body: JSON.stringify({
+      data: {
+        type: "push-notifications",
+        id,
+        attributes,
+      },
+    }),
+  })
+}

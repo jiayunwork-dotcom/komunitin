@@ -2,7 +2,7 @@ import { Notify } from "quasar";
 import { boot } from "quasar/wrappers";
 import store from "src/store";
 import { config } from "src/utils/config";
-import { getActionRoute, type NotificationData, type PushPayload } from "src/utils/push-notifications";
+import { getActionRoute, buildPushNotificationEventRequest, type NotificationData, type PushPayload } from "src/utils/push-notifications";
 import type { Router } from "vue-router";
 import { i18n } from "./i18n";
 
@@ -40,29 +40,20 @@ type StoreType = typeof store
 /**
  * Send a PATCH to update push notification telemetry on the notifications service.
  * This mirrors what the service worker does for background notifications,
- * but for foreground (in-app) notifications.
+ * but for foreground (in-app) notifications. When no notification address is
+ * configured in config.js (empty string or absent), no request is sent.
  */
 const patchPushNotification = async (
   code: string,
   id: string,
   attributes: Record<string, unknown>
 ): Promise<void> => {
-  const url = `${config.NOTIFICATIONS_URL}/${code}/push-notifications/${id}`
+  const request = buildPushNotificationEventRequest(config.NOTIFICATIONS_URL, code, id, attributes)
+  if (!request) {
+    return
+  }
   try {
-    await fetch(url, {
-      method: "PATCH",
-      headers: {
-        Accept: "application/vnd.api+json",
-        "Content-Type": "application/vnd.api+json",
-      },
-      body: JSON.stringify({
-        data: {
-          type: "push-notifications",
-          id,
-          attributes,
-        },
-      }),
-    });
+    await fetch(request);
   } catch (err) {
     console.error("Failed to update notification event", err)
   }

@@ -21,24 +21,35 @@ declare global {
   }
 }
 
-function getValue(key: string, buildTimeValue: string | boolean | undefined): string | boolean | undefined {
-  if (typeof window !== 'undefined' && window.__KOMUNITIN_APP_CONFIG__?.[key]) {
-    // 1. Try runtime config (Docker injected)
-    return window.__KOMUNITIN_APP_CONFIG__[key];
-  } else {
-    // 2. Use build-time config (Quasar replaced process.env)
-    return buildTimeValue;
+/**
+ * Runtime configuration value written by config.js into
+ * window.__KOMUNITIN_APP_CONFIG__. config.js always declares every key
+ * (an empty string means the deployment explicitly disables the feature),
+ * so key presence — not truthiness — decides precedence. Otherwise an empty
+ * NOTIFICATIONS_URL would silently fall back to the build-time value.
+ */
+function getRuntimeValue(key: string): string | undefined {
+  const runtimeConfig = typeof window !== 'undefined' ? window.__KOMUNITIN_APP_CONFIG__ : undefined;
+  if (runtimeConfig !== undefined && Object.prototype.hasOwnProperty.call(runtimeConfig, key)) {
+    return runtimeConfig[key];
   }
+  return undefined;
 }
 
 function getBoolean(key: string, buildTimeValue: string | boolean | undefined): boolean {
-  const value = getValue(key, buildTimeValue);
-  return typeof value === 'string' ? value === 'true' : Boolean(value);
+  const runtimeValue = getRuntimeValue(key);
+  if (runtimeValue !== undefined) {
+    return runtimeValue === 'true';
+  }
+  return typeof buildTimeValue === 'string' ? buildTimeValue === 'true' : Boolean(buildTimeValue);
 }
 
 function getString(key: string, buildTimeValue: string | boolean | undefined): string {
-  const value = getValue(key, buildTimeValue);
-  return value !== undefined ? String(value) : ""
+  const runtimeValue = getRuntimeValue(key);
+  if (runtimeValue !== undefined) {
+    return runtimeValue;
+  }
+  return buildTimeValue !== undefined ? String(buildTimeValue) : "";
 }
 
 // Ensure global process object exists avoiding errors in the service worker.

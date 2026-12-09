@@ -9,7 +9,7 @@ import { clientsClaim } from 'workbox-core'
 import { Queue } from 'workbox-background-sync'
 // Komunitin
 import { getConfig, setConfig } from "./sw-config"
-import { getActionRoute, type PushPayload } from '../src/utils/push-notifications'
+import { buildPushNotificationEventRequest, getActionRoute, type PushPayload } from '../src/utils/push-notifications'
 
 declare const self: ServiceWorkerGlobalScope
 
@@ -91,25 +91,12 @@ const updateNotificationEvent = async (
 ): Promise<void> => {
   const config = await getConfig()
 
-  if (!code || !id || !config.NOTIFICATIONS_URL) {
+  // The shared builder returns null when the current deployment has no
+  // notification address (config.js empty/absent) or the event is incomplete.
+  const request = buildPushNotificationEventRequest(config.NOTIFICATIONS_URL, code, id, attributes)
+  if (!request) {
     return
   }
-  const url = `${config.NOTIFICATIONS_URL}/${code}/push-notifications/${id}`
-
-  const request = new Request(url, {
-    method: "PATCH",
-    headers: {
-      Accept: "application/vnd.api+json",
-      "Content-Type": "application/vnd.api+json",
-    },      
-    body: JSON.stringify({
-      data: {
-        type: "push-notifications",
-        id,
-        attributes,
-      },
-    })
-  });
 
   try {
     const response = await fetch(request.clone())

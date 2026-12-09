@@ -7,6 +7,7 @@ import { vitePluginFlavorAssets } from './build-tools/vite-plugin-flavor-assets'
 import { vitePluginFlavorOverrideSassVariables } from './build-tools/vite-plugin-flavor-override-sass-variables'
 import { vitePluginFlavorOverrideI18n } from "./build-tools/vite-plugin-flavor-override-i18n"
 import { vitePluginSanitizeSourceMaps } from "./build-tools/vite-plugin-sanitize-sourcemaps"
+import { getBuildEnv } from "./build-tools/build-env"
 import { getThemeColors } from "./build-tools/manifest-utils"
 
 // Quasar loads .env files, but they are not available in quasar.config.ts. They are only
@@ -101,13 +102,21 @@ export default defineConfig((ctx) => {
       
       vueRouterMode: "history", // available values: 'hash', 'history'
       analyze: true,
-      sourcemap: true,      
-      env: {
-        // Although quasar reads .env file, it does not pass the runtime environment variables.
-        // In production this values will be overridden at runtime by the config.js file created
-        // by the docker entrypoint script.
-        ...process.env,
-        APP_VERSION,
+      sourcemap: true,
+      env: getBuildEnv({
+        dev: ctx.dev === true,
+        processEnv: process.env,
+        appVersion: APP_VERSION,
+      }),
+      // The same guarantee for variables Quasar loads from .env files
+      // (build.env above only covers the quasar.config process environment).
+      envFilter: (fileEnv) => {
+        if (ctx.dev === true || !fileEnv || !Object.prototype.hasOwnProperty.call(fileEnv, 'NOTIFICATIONS_URL')) {
+          return fileEnv
+        }
+        const filtered = { ...fileEnv }
+        delete filtered.NOTIFICATIONS_URL
+        return filtered
       },
       vitePlugins: [
         [vitePluginChecker, {
