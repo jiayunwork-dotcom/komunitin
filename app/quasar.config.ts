@@ -7,6 +7,8 @@ import { vitePluginFlavorAssets } from './build-tools/vite-plugin-flavor-assets'
 import { vitePluginFlavorOverrideSassVariables } from './build-tools/vite-plugin-flavor-override-sass-variables'
 import { vitePluginFlavorOverrideI18n } from "./build-tools/vite-plugin-flavor-override-i18n"
 import { vitePluginSanitizeSourceMaps } from "./build-tools/vite-plugin-sanitize-sourcemaps"
+import { vitePluginRuntimeConfig } from "./build-tools/vite-plugin-runtime-config"
+import { shouldIncludeMirageBoot, stripMockEnv } from "./build-tools/mock-build-policy"
 import { getThemeColors } from "./build-tools/manifest-utils"
 
 // Quasar loads .env files, but they are not available in quasar.config.ts. They are only
@@ -46,7 +48,10 @@ export default defineConfig((ctx) => {
       "push-notifications",
       ...(process.env.FEAT_GTM === "true" ? ["gtm"] : []),
       ...(process.env.FEAT_MATOMO === "true" ? ["matomo"] : []),
-      ...(process.env.MOCK_ENABLE === "true" ? ["mirage"]: [])
+      // Mirage is a dev-only runtime capability: the boot chunk is bundled
+      // in `quasar dev` so config.js can toggle mocks without a restart,
+      // and never in production builds regardless of MOCK_* env vars.
+      ...(shouldIncludeMirageBoot(ctx) ? ["mirage"] : [])
     ],
 
     // https://quasar.dev/quasar-cli/quasar-conf-js#Property%3A-css
@@ -106,9 +111,14 @@ export default defineConfig((ctx) => {
         // Although quasar reads .env file, it does not pass the runtime environment variables.
         // In production this values will be overridden at runtime by the config.js file created
         // by the docker entrypoint script.
-        ...process.env,
+        // MOCK_* switches are runtime/dev-only controls: strip them so their
+        // build-time values (including fictional MOCK_ENVIRONMENT markers) are
+        // never baked into the shipped bundle.
+        ...stripMockEnv(process.env),
         APP_VERSION,
       },
+      // Same guarantee for variables Quasar loads from .env* files.
+      envFilter: (fileEnv) => stripMockEnv(fileEnv),
       vitePlugins: [
         [vitePluginChecker, {
           eslint: {
@@ -131,7 +141,10 @@ export default defineConfig((ctx) => {
         }],
         // Strip build-time generated modules (.quasar/**) from published
         // source maps so generated paths and contents are not leaked.
-        vitePluginSanitizeSourceMaps()
+        vitePluginSanitizeSourceMaps(),
+        // Dev only: serve public/config.js fresh (no-cache) so runtime mock
+        // switches and URLs take effect on the next page open without restart.
+        vitePluginRuntimeConfig()
       ]
     },
 
@@ -152,7 +165,12 @@ export default defineConfig((ctx) => {
       https: {
         key: readFileSync("./tmp/certs/localhost-key.pem"),
         cert: readFileSync("./tmp/certs/localhost.pem"),
-        ca: readFileSync(process.env.LOCAL_CA_ROOT ?? "~/.local/share/mkcert/rootCA.pem")
+        // The mkcert root CA is only needed to trust the cert in a browser;
+        // pass it when configured/present so headless runs can start with the
+        // generated localhost certificate alone.
+        ...(existsSync(process.env.LOCAL_CA_ROOT ?? "~/.local/share/mkcert/rootCA.pem")
+          ? { ca: readFileSync(process.env.LOCAL_CA_ROOT ?? "~/.local/share/mkcert/rootCA.pem") }
+          : {}),
       },
       // Disable auto updating when checking PWA update process.
       // hot: false,

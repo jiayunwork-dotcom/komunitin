@@ -16,9 +16,24 @@ pnpm test
 ```
 
 - Docker builds use Node.js 22 and pnpm.
-- Standalone dev uses `.env.test` and mocked backend APIs. Use this environment for frontend-only development.
-- To run against the root Docker stack, stop the `app` container, configure `.env` to point at the local services, and run `pnpm dev`.
-- Local HTTPS dev requires `tmp/certs/localhost.pem`, `tmp/certs/localhost-key.pem`, and `LOCAL_CA_ROOT` as described in `DEVELOP.md`.
+- `pnpm dev` always bundles the Mirage mock layer, but it stays inert until the
+  runtime `public/config.js` sets `MOCK_ENABLE: 'true'` (plus per-service
+  `MOCK_ACCOUNTING`/`MOCK_SOCIAL`/...). Editing `config.js` and reopening the
+  page applies the change without restarting the dev server; the dev server
+  serves `config.js` with `no-cache`. Without a `config.js` (or with
+  `MOCK_ENABLE` false), every request goes to the configured service URLs.
+- Production builds (`pnpm build`) never include the Mirage chunk, seed data
+  or `MOCK_*` build-environment values, even when the build process carries
+  `MOCK_*` variables. The Docker-generated `config.js` (from
+  `public/config.template.js`) contains no `MOCK_` keys.
+- Vitest loads `.env.test` (all mocks enabled) via `test/vitest/setup.ts`;
+  specs that need the seeded dataset call `seeds()` from `src/server`.
+- To run against the root Docker stack, stop the `app` container, configure
+  `public/config.js` (or `.env`) to point at the local services, and run
+  `pnpm dev`.
+- Local HTTPS dev requires `tmp/certs/localhost.pem`,
+  `tmp/certs/localhost-key.pem`, and `LOCAL_CA_ROOT` as described in
+  `DEVELOP.md`.
 
 ## Architecture
 

@@ -16,7 +16,9 @@ import type { AnyFactories, AnyModels } from "miragejs/-types";
 const mirageDevEnvironment = config.MOCK_ENVIRONMENT == "development";
 
  
-console.debug(`Mocking server responses with MirageJS, mode ${config.MOCK_ENVIRONMENT}.`);
+if (config.MOCK_ENABLE) {
+  console.debug(`Mocking server responses with MirageJS, mode ${config.MOCK_ENVIRONMENT}.`);
+}
 
 const server = new Server({
   timing : mirageDevEnvironment ? 200 : 0,
@@ -42,27 +44,40 @@ const server = new Server({
     _createAllData(server)
   },
   routes() {
-    if (config.MOCK_AUTH) {
-      AuthServer.routes(this);
-    } else {
+    // Master switch read from the runtime config.js on every page load.
+    // This module is bundled only by `quasar dev` (production builds exclude
+    // the mirage boot entry), so when MOCK_ENABLE is false every request is
+    // passed through to the configured services. Changing config.js and
+    // reopening the page re-evaluates this module with the new value; the
+    // dev server never needs a restart.
+    if (!config.MOCK_ENABLE) {
       this.passthrough(config.AUTH_URL + "/**");
-    }
-    if (config.MOCK_SOCIAL) {
-      SocialServer.routes(this);
-    } else {
       this.passthrough(config.SOCIAL_URL + "/**");
-    }
-    if (config.MOCK_ACCOUNTING) {
-      AccountingServer.routes(this);
-    } else {
       this.passthrough(config.ACCOUNTING_URL + "/**");
-    }
-    if (config.MOCK_NOTIFICATIONS) {
-      NotificationsServer.routes(this);
-    } else {
       this.passthrough(config.NOTIFICATIONS_URL + "/**");
+    } else {
+      if (config.MOCK_AUTH) {
+        AuthServer.routes(this);
+      } else {
+        this.passthrough(config.AUTH_URL + "/**");
+      }
+      if (config.MOCK_SOCIAL) {
+        SocialServer.routes(this);
+      } else {
+        this.passthrough(config.SOCIAL_URL + "/**");
+      }
+      if (config.MOCK_ACCOUNTING) {
+        AccountingServer.routes(this);
+      } else {
+        this.passthrough(config.ACCOUNTING_URL + "/**");
+      }
+      if (config.MOCK_NOTIFICATIONS) {
+        NotificationsServer.routes(this);
+      } else {
+        this.passthrough(config.NOTIFICATIONS_URL + "/**");
+      }
+      FilesServer.routes(this);
     }
-    FilesServer.routes(this);
 
     // Load the ZXing WASM file from the CDN required for QR scanning.
     this.passthrough("https://fastly.jsdelivr.net/**");

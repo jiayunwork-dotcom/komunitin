@@ -34,13 +34,33 @@ mkcert localhost
 ```
 
 ### Run standalone
-You can configure some properties such as where the backend services are located. The quickest way to run the app is to use the mocked version for all external apis:
-Build and launch the development HTTP server, that will make the app accessible at `https://localhost:2030/`. The app uses a mocked api for the backend services.
+You can configure where the backend services are located through the runtime
+`public/config.js` file (loaded by `index.html` before the app starts). The
+dev server serves this file with `no-cache`, so editing it and reopening the
+page applies the new values without restarting `pnpm dev`.
+
+To run against real local services, create `public/config.js` from
+`public/config.template.js` with the service URLs and leave every `MOCK_*`
+switch off (or omit them):
+
+```js
+window.__KOMUNITIN_APP_CONFIG__ = {
+  ACCOUNTING_URL: 'http://localhost:2025',
+  SOCIAL_URL: 'https://localhost:2029/ces/api/social',
+  // ...other URLs
+  MOCK_ENABLE: 'false'
+};
+```
+
+Then launch the development server, accessible at `https://localhost:2030/`:
 
 ```bash
-cp .env.test .env
 pnpm dev
 ```
+
+The historical `cp .env.test .env` flow still supplies fallback URLs for the
+Vitest-style mock configuration, but the mock master switch is controlled at
+runtime by `config.js`.
 
 ### Run with local services
 - Launch the docker compose for Komunitin following the instructions in the [main README](../README.md).
@@ -65,7 +85,22 @@ pnpm test
 
 ### Mocking API
 
-We use [Mirage](https://miragejs.com/) library for backend API mocking. It is enabled by default in `pnpm dev` script.
+We use [Mirage](https://miragejs.com/) for backend API mocking. The Mirage
+layer is bundled only in `pnpm dev`; production builds never include it.
+
+In the dev server, mocking is switched at runtime by `public/config.js`:
+
+- Set `MOCK_ENABLE: 'true'` to arm the master switch.
+- Set `MOCK_ACCOUNTING`, `MOCK_SOCIAL`, `MOCK_AUTH` and `MOCK_NOTIFICATIONS`
+  to `'true'`/`'false'` per service. Services with their flag off are passed
+  through to the corresponding `*_URL` from the same config.
+- Change the file and reopen the page (a full reload re-evaluates the Mirage
+  server with the new values); no dev-server restart is needed.
+- Set `MOCK_ENABLE: 'false'` to route every request directly to the configured
+  services again.
+
+The Vitest suite loads `.env.test` (all services mocked) and its specs call
+`seeds()` to populate the repository dataset.
 
 ### Lint
 We use the [ESLint](https://eslint.org/) linter for static code analysis. Launch it with:
